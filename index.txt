@@ -1,0 +1,304 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { PlusCircle, Trash2, Dumbbell, Activity, Calendar, TrendingUp, Trophy } from 'lucide-react';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+
+const App = () => {
+  // State for storing workouts
+  const [workouts, setWorkouts] = useState(() => {
+    const saved = localStorage.getItem('workoutData');
+    return saved ? JSON.parse(saved) : [];
+  });
+
+  // State for form inputs
+  const [formData, setFormData] = useState({
+    exercise: '',
+    sets: '',
+    reps: '',
+    weight: ''
+  });
+
+  // State for the chart filter
+  const [selectedExercise, setSelectedExercise] = useState('');
+
+  // Save to LocalStorage
+  useEffect(() => {
+    localStorage.setItem('workoutData', JSON.stringify(workouts));
+  }, [workouts]);
+
+  // Update selected exercise for chart if it's empty and we have data
+  useEffect(() => {
+    if (!selectedExercise && workouts.length > 0) {
+      setSelectedExercise(workouts[0].exercise);
+    }
+  }, [workouts, selectedExercise]);
+
+  // Handle Input Change
+  const handleChange = (e) => {
+    setFormData({ ...formData, [e.target.name]: e.target.value });
+  };
+
+  // Add Workout
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!formData.exercise || !formData.sets || !formData.reps) return;
+
+    const newWorkout = {
+      id: Date.now(),
+      date: new Date().toLocaleDateString(),
+      ...formData
+    };
+
+    setWorkouts([newWorkout, ...workouts]);
+    
+    // Auto-select this exercise in the chart if it's the first one logged
+    if (workouts.length === 0) setSelectedExercise(newWorkout.exercise);
+    
+    setFormData({ exercise: '', sets: '', reps: '', weight: '' });
+  };
+
+  // Delete Workout
+  const handleDelete = (id) => {
+    setWorkouts(workouts.filter((workout) => workout.id !== id));
+  };
+
+  // --- Chart & Stats Logic ---
+  
+  // 1. Get unique exercise names for the dropdown
+  const uniqueExercises = useMemo(() => {
+    return [...new Set(workouts.map(w => w.exercise))];
+  }, [workouts]);
+
+  // 2. Prepare data for the chart 
+  const chartData = useMemo(() => {
+    return workouts
+      .filter(w => w.exercise === selectedExercise)
+      .map(w => ({ 
+        date: w.date, 
+        weight: Number(w.weight) || 0,
+        reps: w.reps 
+      }))
+      .reverse();
+  }, [workouts, selectedExercise]);
+
+  // 3. Calculate Personal Record (PR)
+  const personalRecord = useMemo(() => {
+    if (chartData.length === 0) return 0;
+    // Find the max weight in the filtered data
+    return Math.max(...chartData.map(d => d.weight));
+  }, [chartData]);
+
+  const totalWorkouts = workouts.length;
+
+  return (
+    <div className="min-h-screen bg-gray-50 p-4 md:p-8 font-sans">
+      <div className="max-w-5xl mx-auto">
+        
+        {/* Header */}
+        <header className="mb-8 flex flex-col md:flex-row justify-between items-center">
+          <div>
+            <h1 className="text-3xl font-bold text-gray-800 flex items-center gap-2">
+              <Dumbbell className="w-8 h-8 text-blue-600" />
+              IronTrack
+            </h1>
+            <p className="text-gray-500 mt-1">Track your gains, one rep at a time.</p>
+          </div>
+          
+          <div className="bg-white px-4 py-2 rounded-lg shadow-sm mt-4 md:mt-0 flex items-center gap-2 border border-gray-200">
+            <Activity className="text-green-500 w-5 h-5" />
+            <span className="font-semibold text-gray-700">{totalWorkouts} Sessions Logged</span>
+          </div>
+        </header>
+
+        {/* Progress Chart Section */}
+        {workouts.length > 0 && (
+          <div className="bg-white p-6 rounded-xl shadow-md border border-gray-100 mb-8">
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
+              
+              <div className="flex items-center gap-4">
+                <h2 className="text-xl font-semibold text-gray-700 flex items-center gap-2">
+                  <TrendingUp className="w-5 h-5 text-blue-500" />
+                  Progress
+                </h2>
+                
+                {/* PR Badge */}
+                {personalRecord > 0 && (
+                  <div className="flex items-center gap-1.5 bg-yellow-100 text-yellow-800 px-3 py-1 rounded-full text-sm font-bold border border-yellow-200 shadow-sm animate-pulse">
+                    <Trophy className="w-4 h-4 text-yellow-600 fill-yellow-600" />
+                    PR: {personalRecord} lbs
+                  </div>
+                )}
+              </div>
+              
+              {/* Exercise Selector */}
+              <select 
+                value={selectedExercise}
+                onChange={(e) => setSelectedExercise(e.target.value)}
+                className="w-full md:w-auto p-2 border border-gray-300 rounded-lg bg-gray-50 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+              >
+                {uniqueExercises.map(ex => (
+                  <option key={ex} value={ex}>{ex}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={chartData}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
+                  <XAxis 
+                    dataKey="date" 
+                    tick={{fontSize: 12, fill: '#6b7280'}} 
+                    tickLine={false} 
+                    axisLine={false}
+                    dy={10}
+                  />
+                  <YAxis 
+                    tick={{fontSize: 12, fill: '#6b7280'}} 
+                    tickLine={false} 
+                    axisLine={false}
+                    width={30}
+                  />
+                  <Tooltip 
+                    contentStyle={{borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'}}
+                  />
+                  <Line 
+                    type="monotone" 
+                    dataKey="weight" 
+                    stroke="#2563eb" 
+                    strokeWidth={3}
+                    dot={{fill: '#2563eb', strokeWidth: 2, r: 4, stroke: '#fff'}}
+                    activeDot={{r: 6, fill: '#1d4ed8'}}
+                    animationDuration={1500}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          
+          {/* Left Column: Input Form */}
+          <div className="md:col-span-1">
+            <div className="bg-white p-6 rounded-xl shadow-md border border-gray-100 sticky top-8">
+              <h2 className="text-xl font-semibold mb-4 text-gray-700">Log Exercise</h2>
+              
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-600 mb-1">Exercise Name</label>
+                  <input
+                    type="text"
+                    name="exercise"
+                    value={formData.exercise}
+                    onChange={handleChange}
+                    placeholder="e.g. Bench Press"
+                    className="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-600 mb-1">Sets</label>
+                    <input
+                      type="number"
+                      min="0"
+                      name="sets"
+                      value={formData.sets}
+                      onChange={handleChange}
+                      placeholder="3"
+                      className="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-600 mb-1">Reps</label>
+                    <input
+                      type="number"
+                      min="0"
+                      name="reps"
+                      value={formData.reps}
+                      onChange={handleChange}
+                      placeholder="10"
+                      className="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-600 mb-1">Weight (lbs)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    name="weight"
+                    value={formData.weight}
+                    onChange={handleChange}
+                    placeholder="135"
+                    className="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg transition flex items-center justify-center gap-2 shadow-lg shadow-blue-200"
+                >
+                  <PlusCircle className="w-5 h-5" />
+                  Add Entry
+                </button>
+              </form>
+            </div>
+          </div>
+
+          {/* Right Column: History List */}
+          <div className="md:col-span-2">
+            <h2 className="text-xl font-semibold mb-4 text-gray-700">History</h2>
+            
+            {workouts.length === 0 ? (
+              <div className="bg-white p-8 rounded-xl shadow-sm border border-dashed border-gray-300 text-center">
+                <p className="text-gray-400">No workouts logged yet. Get moving!</p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {workouts.map((workout) => (
+                  <div 
+                    key={workout.id} 
+                    className="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:shadow-md transition flex justify-between items-center group"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2 text-xs text-gray-400 mb-1">
+                        <Calendar className="w-3 h-3" />
+                        {workout.date}
+                      </div>
+                      <h3 className="text-lg font-bold text-gray-800 capitalize">{workout.exercise}</h3>
+                      <div className="flex gap-4 mt-2 text-sm text-gray-600">
+                        <span className="bg-blue-50 text-blue-700 px-2 py-1 rounded-md font-medium">
+                          {workout.sets} Sets
+                        </span>
+                        <span className="bg-blue-50 text-blue-700 px-2 py-1 rounded-md font-medium">
+                          {workout.reps} Reps
+                        </span>
+                        {workout.weight && (
+                          <span className="bg-orange-50 text-orange-700 px-2 py-1 rounded-md font-medium">
+                            {workout.weight} lbs
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    
+                    <button 
+                      onClick={() => handleDelete(workout.id)}
+                      className="text-gray-300 hover:text-red-500 transition p-2"
+                    >
+                      <Trash2 className="w-5 h-5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default App;
